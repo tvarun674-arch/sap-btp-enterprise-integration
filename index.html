@@ -1,0 +1,84 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Message delivery · Varun Tiwari</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#142d42;font:15px/1.5 system-ui}main,nav{max-width:1200px;margin:auto;padding:22px 4%}header{background:#102e42;color:white}nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}a{color:inherit}nav a{text-decoration:none}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-1.6px;margin:6px 0}small,label,th{font-size:12px;color:#51697c;font-weight:600}small{letter-spacing:1.5px;text-transform:uppercase;color:#00756b}p{max-width:780px}article,dialog{background:white;border:1px solid #dce4eb;border-radius:14px;padding:20px;margin:16px 0;overflow:auto}button,input,select{font:inherit;padding:9px 13px;border-radius:7px;border:1px solid #cbd8df;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover,.primary{background:#006b63;color:white}#stats{display:flex;gap:10px;overflow:auto}#stats button{flex:1;text-align:left;min-width:130px}strong{display:block;font-size:24px}progress{width:100%;accent-color:#0c978d}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:11px 8px;border-bottom:1px solid #e4e9ef}td span{background:#e6f3f2;padding:5px 10px;border-radius:6px;color:#05665f}dialog{margin:auto;width:min(600px,95vw);color:inherit}dialog::backdrop{background:#102e4299}#inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}input{width:100%}#search{width:155px}#preview{background:#edf6f6;padding:14px}footer{margin:24px 0;color:#526678}h2{margin:0;font-size:20px}
+</style>
+<header><nav><a href="./">◈ &nbsp; VARUN TIWARI &nbsp; / &nbsp; SAP LAB</a><a id=source>GitHub ↗</a></nav></header>
+<main><small id=area></small><h1>Message delivery</h1><p>Simulate outbound delivery attempts. Suppress repeated message IDs, isolate invalid payloads and apply exponential retry delays to transient errors. HTTP results are inputs.</p>
+<div class=flex><b>Simulation overview</b><select id=size aria-label="Dataset size"><option value=10000>10,000 cases</option><option value=100000 selected>100,000 cases</option></select></div>
+<article id=stats></article>
+<div class=flex><h2>Case queue</h2><div><input id=search placeholder="Find case ID" aria-label="Find case ID"> <select id=filter aria-label="Status"></select> <button id=csv>Export CSV</button></div></div>
+<article><table><thead><tr><th>Case ID</th><th>Status</th><th id=metric></th><th>Context</th><th>Review</th><th>Action</th></tr></thead><tbody id=rows></tbody></table></article>
+<div class=flex><button id=prev>Previous</button><b id=count></b><button id=next>Next</button></div>
+<article><h2>Activity log</h2><div id=log></div><button id=undo>Undo last change</button></article>
+<footer>Synthetic data · Changes stay in this browser for this dataset size. Use fictional values only. Independent SAP process simulation.</footer></main>
+<dialog id=modal><form id=editor><div class=flex><h2 id=heading></h2><button type=button id=closeBtn>Close</button></div><p id=hint></p><div id=inputs></div><p id=preview></p><label>Review stage <select id=stage><option>New</option><option>Assigned</option><option>Reviewed</option></select></label><p class=flex><button type=button id=example>Try correction</button><button class=primary>Save review</button></p></form></dialog>
+<script>
+const [kind,area,title,metric,issue,idx,fix,hint,fields,sample,slug]=[1, "Integration", "Message delivery", "Retry delay (s)", "Retry", 3, 200, "Check the response code before simulating another attempt. Message IDs are fixed and unique.", ["message_id", "customer", "amount", "http_code", "attempt"], [600, 21, 500, 503, 2], "sap-btp-enterprise-integration"]
+const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US')
+$('area').textContent=area+' / Simulation 0'+(kind+1)
+$('source').href='https://github.com/tvarun674-arch/'+slug
+$('metric').textContent=metric
+function assess(a){let s=!a[1]||!a[2]?'Invalid':a[3]>=200&&a[3]<300?'Delivered':(a[3]>=500||[429,408].includes(a[3]))&&a[4]<5?'Retry':'Dead letter';return [s,s=='Retry'?30*2**(a[4]-1):0,'Buyer '+a[1]]}
+function generate(id){
+ if(id===1)return sample.slice()
+ let seed=id*7919
+ function rand(n){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return Math.floor(seed/4294967296*n)}
+ let a=sample.map(x=>Math.max(1,Math.floor(x/2)+rand(x+2)))
+ switch(kind){
+ case 0:a=[1+rand(5),1+rand(4),rand(1600),rand(3)?0:1+rand(600)];break
+ case 1:a[0]=id+1000;a[3]=[200,201,429,503,400][rand(5)];a[4]=1+rand(5);break
+ case 2:if(rand(4))a[2]=a[1];if(rand(2))a[4]=a[3];break
+ case 3:if(rand(2))a[4]=a[0]*a[2];if(rand(2))a[5]=0;break
+ case 4:a[1]=id+1000;if(rand(3))a[3]=a[4]=a[2];if(rand(4))a[6]=a[4]*a[5];break
+ case 5:if(rand(5)==0)a[2]=0;if(rand(3)==0)a[1]=a[0];if(rand(7)==0)a[4]=1;break
+ case 6:a[0]=a[1]=id+1000;if(rand(4))a[4]=a[3];if(!rand(10))a[2]=0
+ }
+ return a
+}
+let key,historyLog,data,filtered,page,current,changes
+function start(){
+ key=slug+'-'+$('size').value
+ historyLog=JSON.parse(localStorage.getItem(key)||'[]')
+ changes=new Map(historyLog.map(e=>[e.id,e]))
+ data=Array.from({length:+$('size').value},(_,i)=>record(i+1))
+ $('search').value='';$('filter').innerHTML='';refresh()
+}
+function record(id){let e=changes.get(id);return [id,...assess(e?.values||generate(id)),e?.stage||'New']}
+function refresh(){
+ let totals={},old=$('filter').value
+ for(let r of data)totals[r[1]]=(totals[r[1]]||0)+1
+ $('stats').replaceChildren();$('filter').replaceChildren(new Option('All statuses',''))
+ for(let [s,n] of Object.entries(totals)){
+ $('filter').add(new Option(s,s))
+ let b=document.createElement('button');b.innerHTML=s+'<strong>'+fmt(n)+'</strong><progress value='+n+' max='+data.length+'></progress>'
+ b.onclick=()=>{$('filter').value=s;apply()};$('stats').append(b)}
+ $('filter').value=totals[old]?old:''
+ $('log').replaceChildren()
+ for(let e of historyLog.slice(-6).reverse()){let p=document.createElement('p');p.textContent=e.time+' · #'+e.id+' · '+e.before+' → '+assess(e.values)[0]+' · '+e.stage;$('log').append(p)}
+ if(!historyLog.length)$('log').textContent='Open case 1 to try a guided correction.'
+ $('undo').disabled=!historyLog.length;apply()
+}
+function apply(){page=0;filtered=data.filter(r=>(!$('filter').value||r[1]==$('filter').value)&&String(r[0]).includes($('search').value.trim()));draw()}
+function draw(){
+ $('rows').innerHTML=filtered.slice(page*10,page*10+10).map(([id,s,v,c,t])=>'<tr><td>#'+id+'</td><td><span>'+s+'</span></td><td>'+v+'</td><td>'+c+'</td><td>'+t+'</td><td><button onclick="review('+id+')">Review</button></td></tr>').join('')
+ $('count').textContent=fmt(filtered.length)+' cases · Page '+(page+1);$('prev').disabled=!page;$('next').disabled=(page+1)*10>=filtered.length
+}
+const values=()=>Array.from($('inputs').querySelectorAll('input'),x=>+x.value)
+function preview(){let [s,v]=assess(values());$('preview').textContent=data[current-1][1]+' → '+s+'  |  '+metric+'  '+v}
+function review(id){
+ current=id;$('heading').textContent='Review #'+id;$('hint').textContent=hint
+ $('stage').value=data[id-1][4];$('example').hidden=id!=1
+ let a=changes.get(id)?.values||generate(id)
+ $('inputs').innerHTML=fields.map((f,j)=>'<label>'+f.replaceAll('_',' ')+'<input type=number required min='+(['units_per_order','priority','attempt'].includes(f)?1:0)+' max='+(f=='priority'?4:1000000)+' value='+a[j]+(['message_id','invoice','legacy_id','tax_key'].includes(f)?' readonly':'')+'></label>').join('')
+ preview();$('modal').showModal()
+}
+$('example').onclick=()=>{$('inputs').querySelectorAll('input')[idx].value=fix;preview()}
+$('inputs').oninput=preview;$('closeBtn').onclick=()=>$('modal').close()
+$('editor').onsubmit=e=>{e.preventDefault();let entry={id:current,time:new Date().toISOString(),values:values(),stage:$('stage').value,before:data[current-1][1]}
+ localStorage.setItem(key,JSON.stringify([...historyLog,entry]));historyLog.push(entry);changes.set(current,entry);data[current-1]=record(current);$('modal').close();refresh()}
+$('undo').onclick=()=>{localStorage.setItem(key,JSON.stringify(historyLog.slice(0,-1)));start()}
+$('prev').onclick=()=>{page--;draw()};$('next').onclick=()=>{page++;draw()}
+$('filter').onchange=apply;$('search').oninput=apply;$('size').onchange=start
+$('csv').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['id','status',metric,'context','review',...fields].join(',')+'\n',filtered.map(r=>[...r,...(changes.get(r[0])?.values||generate(r[0]))].join(',')).join('\n')],{type:'text/csv'}));a.download=slug+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+start()
+</script></html>
