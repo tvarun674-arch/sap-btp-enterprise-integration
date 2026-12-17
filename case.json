@@ -1,0 +1,18 @@
+[
+  "Integration message replay",
+  "Simulate outbound delivery attempts. Suppress repeated message IDs, isolate invalid payloads and apply exponential retry delays to transient errors. HTTP results are inputs.",
+  [
+    "message_id",
+    "customer",
+    "amount",
+    "http_code",
+    "attempt"
+  ],
+  [
+    600,
+    21,
+    500,
+    503,
+    2
+  ]
+]
