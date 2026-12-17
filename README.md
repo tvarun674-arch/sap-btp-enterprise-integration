@@ -1,5 +1,13 @@
 # Integration message replay
 
+[Open the live demo](https://varun-sap-process-lab.vercel.app/sap-btp-enterprise-integration.html) · [Explore all eight simulations](https://varun-sap-process-lab.vercel.app/)
+
+## Browser walkthrough
+
+Choose 10,000 or 100,000 generated cases. Open case 1, select **Try correction**, compare the calculated result, change the review stage and save. Reload to check persistence, then undo the change. Filter by status or case ID before exporting a CSV.
+
+The browser uses its own deterministic generator and local storage. Each dataset size has separate history. Use synthetic inputs only. The Python application below uses an independent SQLite database. The browser keeps document identifiers fixed and uses unique references. Use SQLite for duplicate-key scenarios where applicable.
+
 Independent SAP workflow simulation using Python and SQLite. All fixtures are synthetic. No SAP tenant, proprietary APIs or live postings are involved.
 
 ## Business requirement
